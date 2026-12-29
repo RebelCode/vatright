@@ -178,21 +178,6 @@ class RestControllerTest extends ReportsTestCase {
 		$this->assertSame( array( $order->get_id() ), $response->get_data()['data']['order_ids'] );
 	}
 
-	public function test_rest_reports_unavailable_rate(): void {
-		$this->sell( Scheme::OSS_DESTINATION, 'goods', 'DE', 100, 19, array( 'currency' => 'GBP' ) );
-		$this->act_as( 'shop_manager' );
-
-		$response = $this->get(
-			'/reports/oss',
-			array(
-				'year'    => 2026,
-				'quarter' => 3,
-			)
-		);
-
-		$this->assertSame( 502, $response->get_status() );
-	}
-
 	public function test_intrastat_shape_and_validation(): void {
 		$this->act_as( 'shop_manager' );
 

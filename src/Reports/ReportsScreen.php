@@ -49,6 +49,7 @@ class ReportsScreen {
 		list( $year, $month ) = $this->intrastat_month( $_GET, $period ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$missing              = array();
 		$oss                  = $this->oss->build_for( $period );
+		$oss_missing          = OssReport::missing_currencies( $oss['rates'] );
 		$esl                  = $this->esl_or_null( $period, $missing );
 		$intrastat_orders     = array();
 		$intrastat            = $this->intrastat_or_null( $year, $month, $intrastat_orders );
@@ -71,8 +72,11 @@ class ReportsScreen {
 
 			<h2><?php esc_html_e( 'OSS return', 'vatright' ); ?></h2>
 			<p><?php echo esc_html( sprintf( /* translators: %s: conversion rule. */ __( 'Non-euro orders are converted at the %s.', 'vatright' ), $oss['rate_rule'] ) ); ?></p>
+			<?php $this->rate_notices( $oss, $period ); ?>
 			<?php $this->oss_table( $oss ); ?>
-			<?php $this->export_form( 'vatright_export_oss', $period, __( 'Download OSS CSV', 'vatright' ) ); ?>
+			<?php if ( array() === $oss_missing ) : ?>
+				<?php $this->export_form( 'vatright_export_oss', $period, __( 'Download OSS CSV', 'vatright' ) ); ?>
+			<?php endif; ?>
 
 			<h2><?php esc_html_e( 'EC Sales List', 'vatright' ); ?></h2>
 			<?php if ( null === $esl ) : ?>
@@ -144,8 +148,21 @@ class ReportsScreen {
 	}
 
 	public function export_oss(): void {
-		$period = $this->authorised_selection();
-		$csv    = OssReport::csv( $this->oss->build_for( $period ) );
+		$period  = $this->authorised_selection();
+		$report  = $this->oss->build_for( $period );
+		$missing = OssReport::missing_currencies( $report['rates'] );
+		if ( array() !== $missing ) {
+			wp_die(
+				esc_html(
+					sprintf(
+						/* translators: %s: currency codes. */
+						__( 'The OSS return cannot be exported: no ECB rate is available for %s.', 'vatright' ),
+						implode( ', ', $missing )
+					)
+				)
+			);
+		}
+		$csv = OssReport::csv( $report );
 		Csv::send( sprintf( 'oss-%s.csv', $period->slug() ), $csv[0], $csv[1] );
 	}
 
@@ -360,6 +377,55 @@ class ReportsScreen {
 	/**
 	 * @param array<string,mixed> $oss
 	 */
+	private function rate_notices( array $oss, ReportPeriod $period ): void {
+		$missing = OssReport::missing_currencies( $oss['rates'] );
+		if ( array() !== $missing ) :
+			?>
+			<div class="notice notice-error inline"><p>
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %s: currency codes. */
+						__( 'No ECB rate is available for %s, so the figures that need it are not shown and the OSS CSV cannot be downloaded. Reload this page later.', 'vatright' ),
+						implode( ', ', $missing )
+					)
+				);
+				?>
+			</p></div>
+			<?php
+		endif;
+		if ( array() !== array_filter( array_column( $oss['rates'], 'provisional' ) ) ) :
+			?>
+			<div class="notice notice-warning inline"><p>
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %s: last day of the period, as Y-m-d. */
+						__( 'The ECB rate for %s is not available yet, so figures marked provisional use the latest published rate. Check them again once it is out, before you file.', 'vatright' ),
+						$period->end()
+					)
+				);
+				?>
+			</p></div>
+			<?php
+		endif;
+	}
+
+	/**
+	 * @param array<string,mixed> $row
+	 */
+	private static function converted( array $row, string $field ): string {
+		if ( null === $row[ $field ] ) {
+			return __( 'Not available', 'vatright' );
+		}
+		$amount = number_format( $row[ $field ], 2, '.', '' );
+		/* translators: %s: amount. */
+		return empty( $row['provisional'] ) ? $amount : sprintf( __( '%s (provisional)', 'vatright' ), $amount );
+	}
+
+	/**
+	 * @param array<string,mixed> $oss
+	 */
 	private function oss_table( array $oss ): void {
 		?>
 		<div style="overflow-x:auto">
@@ -379,8 +445,8 @@ class ReportsScreen {
 						<td><?php echo esc_html( $row['member_state'] ); ?></td>
 						<td><?php echo esc_html( (string) $row['rate_percent'] ); ?></td>
 						<td><?php echo esc_html( $row['supply_type'] ); ?></td>
-						<td><?php echo esc_html( number_format( $row['taxable'], 2, '.', '' ) ); ?></td>
-						<td><?php echo esc_html( number_format( $row['vat'], 2, '.', '' ) ); ?></td>
+						<td><?php echo esc_html( self::converted( $row, 'taxable' ) ); ?></td>
+						<td><?php echo esc_html( self::converted( $row, 'vat' ) ); ?></td>
 					</tr>
 				<?php endforeach; ?>
 				<?php if ( array() === $oss['rows'] ) : ?>
@@ -390,7 +456,7 @@ class ReportsScreen {
 		</table>
 		</div>
 		<?php foreach ( $oss['rates'] as $rate ) : ?>
-			<?php if ( 'EUR' !== $rate['currency'] ) : ?>
+			<?php if ( 'EUR' !== $rate['currency'] && null !== $rate['rate'] ) : ?>
 				<p class="description">
 					<?php
 					echo esc_html(
@@ -403,6 +469,7 @@ class ReportsScreen {
 							$rate['period']
 						)
 					);
+					echo empty( $rate['provisional'] ) ? '' : ' ' . esc_html__( 'Provisional', 'vatright' );
 					?>
 				</p>
 			<?php endif; ?>
@@ -436,8 +503,8 @@ class ReportsScreen {
 							<td><?php echo esc_html( $row['member_state'] ); ?></td>
 							<td><?php echo esc_html( (string) $row['rate_percent'] ); ?></td>
 							<td><?php echo esc_html( $row['supply_type'] ); ?></td>
-							<td><?php echo esc_html( number_format( $row['taxable'], 2, '.', '' ) ); ?></td>
-							<td><?php echo esc_html( number_format( $row['vat'], 2, '.', '' ) ); ?></td>
+							<td><?php echo esc_html( self::converted( $row, 'taxable' ) ); ?></td>
+							<td><?php echo esc_html( self::converted( $row, 'vat' ) ); ?></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>

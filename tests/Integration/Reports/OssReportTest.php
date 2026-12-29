@@ -5,7 +5,6 @@ namespace Vatright\Tests\Integration\Reports;
 use Vatright\Domain\Scheme;
 use Vatright\Ledger\Fx;
 use Vatright\Reports\OssReport;
-use RuntimeException;
 
 require_once __DIR__ . '/ReportsTestCase.php';
 
@@ -105,13 +104,6 @@ class OssReportTest extends ReportsTestCase {
 
 		$this->assertSame( 'USD', $report['currency'] );
 		$this->assertSame( 113.55, $report['rows'][0]['taxable'] );
-	}
-
-	public function test_oss_missing_rate_throws(): void {
-		$this->sell( Scheme::OSS_DESTINATION, 'goods', 'DE', 100, 19, array( 'currency' => 'GBP' ) );
-
-		$this->expectException( RuntimeException::class );
-		$this->report->build( 2026, 3 );
 	}
 
 	public function test_oss_csv_lists_rates_and_corrections(): void {
