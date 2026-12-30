@@ -110,6 +110,14 @@ class CheckoutFieldTest extends CheckoutTestCase {
 		$this->assertSame( 0, $this->vies_calls );
 	}
 
+	public function test_field_error_on_my_account_does_not_mention_paying() {
+		$field = Package::container()->get( CheckoutFields::class )->get_fields_for_location( 'contact' )[ VatField::FIELD_ID ];
+
+		$this->assertStringContainsString( 'pay with VAT', $field['validate_callback']( 'DE123' )->get_error_message() );
+		add_filter( 'woocommerce_is_account_page', '__return_true' );
+		$this->assertStringNotContainsString( 'pay with VAT', $field['validate_callback']( 'DE123' )->get_error_message() );
+	}
+
 	public function test_validate_callback_rejects_a_cached_invalid_number() {
 		$this->vies_answer( self::INVALID_DE, '{"countryCode":"DE","vatNumber":"123475223","valid":false}' );
 		$this->customer( 'DE', '10115' );
