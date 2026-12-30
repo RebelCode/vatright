@@ -102,6 +102,28 @@ class SetupCheckTest extends IntegrationTestCase {
 		$this->assertNotContains( 'non_eu_rates_missing', $this->ids() );
 	}
 
+	public function test_a_northern_ireland_postcode_row_alone_is_not_a_uk_rate(): void {
+		$id = WC_Tax::_insert_tax_rate(
+			array(
+				'tax_rate_country' => 'GB',
+				'tax_rate'         => '20',
+				'tax_rate_name'    => 'VAT',
+				'tax_rate_class'   => '',
+			)
+		);
+		WC_Tax::_update_tax_rate_postcodes( $id, 'BT*' );
+		\WC_Cache_Helper::invalidate_cache_group( 'taxes' );
+
+		$this->assertNotContains( 'non_eu_rates_not_registered', $this->ids() );
+	}
+
+	public function test_missing_rates_message_is_plural_for_two_countries(): void {
+		update_option( Settings::OPTION, array( 'non_eu_registrations' => array( 'NO', 'CH' ) ) );
+		$issue = array_values( array_filter( ( new SetupCheck() )->issues( false ), static fn( $i ) => 'non_eu_rates_missing' === $i['id'] ) );
+
+		$this->assertStringContainsString( 'no rates for them', $issue[0]['message'] );
+	}
+
 	public function test_taxes_disabled(): void {
 		update_option( 'woocommerce_calc_taxes', 'no' );
 		$this->assertContains( 'taxes_disabled', $this->ids() );
