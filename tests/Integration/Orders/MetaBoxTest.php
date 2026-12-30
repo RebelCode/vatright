@@ -53,7 +53,7 @@ class MetaBoxTest extends LifecycleTestCase {
 		$this->assertStringNotContainsString( '<strong>The VAT number could not be checked', $html );
 		$this->assertStringContainsString( 'The customer may be due a VAT refund', $html );
 		$this->assertStringContainsString( 'Decision log', $html );
-		$this->assertStringContainsString( 'revalidation', $html );
+		$this->assertStringContainsString( 'Automatic re-check', $html );
 		$this->assertStringContainsString( 'Re-check VAT number now', $html );
 		$this->assertStringContainsString( '_wpnonce=', $html );
 	}
@@ -68,7 +68,8 @@ class MetaBoxTest extends LifecycleTestCase {
 
 		$this->assertStringContainsString( '<strong>VAT-exempt because of the customer role, as set in the VAT Right settings. The legal basis is the merchant&#039;s responsibility.</strong>', $html );
 		$this->assertStringContainsString( 'wholesale_customer', $html );
-		$this->assertStringContainsString( 'role_exempt', $html );
+		$this->assertStringContainsString( 'Role exemption', $html );
+		$this->assertStringNotContainsString( 'role_exempt', $html );
 	}
 
 	public function test_headline_says_could_not_be_checked_until_a_recheck_answers() {
