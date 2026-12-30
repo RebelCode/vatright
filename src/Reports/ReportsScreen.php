@@ -10,6 +10,10 @@ class ReportsScreen {
 	const CAPABILITY = 'view_woocommerce_reports';
 	const NONCE      = 'vatright_export';
 
+	const SCREEN_ROWS = 100;
+
+	const NOTICE_ITEMS = 10;
+
 	/** @var OssReport */
 	private $oss;
 
@@ -82,11 +86,11 @@ class ReportsScreen {
 			<?php if ( null === $esl ) : ?>
 				<div class="notice notice-error inline"><p>
 					<?php
-					echo esc_html(
+					echo wp_kses_post(
 						sprintf(
 							/* translators: %s: order numbers. */
-							__( 'No ECB rate was available for these orders, so the list is not shown: %s', 'vatright' ),
-							implode( ', ', $missing )
+							esc_html__( 'No ECB rate was available for these orders, so the list is not shown: %s', 'vatright' ),
+							self::order_links( $missing )
 						)
 					);
 					?>
@@ -103,12 +107,12 @@ class ReportsScreen {
 						</tr>
 					</thead>
 					<tbody>
-						<?php foreach ( $esl as $row ) : ?>
+						<?php foreach ( array_slice( $esl, 0, self::SCREEN_ROWS ) as $row ) : ?>
 							<tr>
 								<td><?php echo esc_html( $row['customer_vat'] ); ?></td>
 								<td><?php echo esc_html( $row['country'] ); ?></td>
 								<td><?php echo esc_html( $row['type'] ); ?></td>
-								<td><?php echo esc_html( number_format( $row['net_eur'], 2, '.', '' ) ); ?></td>
+								<td><?php echo esc_html( number_format_i18n( $row['net_eur'], 2 ) ); ?></td>
 							</tr>
 						<?php endforeach; ?>
 						<?php if ( array() === $esl ) : ?>
@@ -117,6 +121,20 @@ class ReportsScreen {
 					</tbody>
 				</table>
 				</div>
+				<?php if ( count( $esl ) > self::SCREEN_ROWS ) : ?>
+					<p class="description">
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: 1: rows shown, 2: rows in the list. */
+								__( 'Showing the first %1$s of %2$s rows. The CSV holds them all.', 'vatright' ),
+								number_format_i18n( self::SCREEN_ROWS ),
+								number_format_i18n( count( $esl ) )
+							)
+						);
+						?>
+					</p>
+				<?php endif; ?>
 				<?php $this->export_form( 'vatright_export_esl', $period, __( 'Download EC Sales List CSV', 'vatright' ) ); ?>
 			<?php endif; ?>
 
@@ -126,11 +144,11 @@ class ReportsScreen {
 			<?php if ( null === $intrastat ) : ?>
 				<div class="notice notice-error inline"><p>
 					<?php
-					echo esc_html(
+					echo wp_kses_post(
 						sprintf(
 							/* translators: %s: order numbers. */
-							__( 'No ECB rate was available for these orders, so the INTRASTAT report is not shown: %s', 'vatright' ),
-							implode( ', ', $intrastat_orders )
+							esc_html__( 'No ECB rate was available for these orders, so the INTRASTAT report is not shown: %s', 'vatright' ),
+							self::order_links( $intrastat_orders )
 						)
 					);
 					?>
@@ -341,8 +359,9 @@ class ReportsScreen {
 					<?php endfor; ?>
 				</select>
 			</span>
+			<label for="vatright-month" data-period-kinds="quarter"><?php esc_html_e( 'INTRASTAT month', 'vatright' ); ?></label>
 			<span data-period-kinds="quarter month">
-				<label class="screen-reader-text" for="vatright-month"><?php esc_html_e( 'Month, also the month of the INTRASTAT report', 'vatright' ); ?></label>
+				<label class="screen-reader-text" for="vatright-month" data-period-kinds="month"><?php esc_html_e( 'Month', 'vatright' ); ?></label>
 				<select name="month" id="vatright-month">
 					<?php for ( $m = 1; $m <= 12; $m++ ) : ?>
 						<option value="<?php echo esc_attr( (string) $m ); ?>" <?php selected( $m, $month ); ?>><?php echo esc_html( $wp_locale->get_month( $m ) ); ?></option>
@@ -418,7 +437,7 @@ class ReportsScreen {
 		if ( null === $row[ $field ] ) {
 			return __( 'Not available', 'vatright' );
 		}
-		$amount = number_format( $row[ $field ], 2, '.', '' );
+		$amount = number_format_i18n( $row[ $field ], 2 );
 		/* translators: %s: amount. */
 		return empty( $row['provisional'] ) ? $amount : sprintf( __( '%s (provisional)', 'vatright' ), $amount );
 	}
@@ -525,15 +544,16 @@ class ReportsScreen {
 			?>
 			<div class="notice notice-warning inline"><p>
 				<?php esc_html_e( 'These products are missing data an INTRASTAT declaration needs:', 'vatright' ); ?>
-				<?php foreach ( $report['missing'] as $index => $product ) : ?>
-					<?php echo 0 === $index ? '' : ', '; ?>
-					<?php if ( $product['product_id'] > 0 ) : ?>
-						<a href="<?php echo esc_url( (string) get_edit_post_link( $product['product_id'] ) ); ?>"><?php echo esc_html( $product['name'] ); ?></a>
-					<?php else : ?>
-						<?php echo esc_html( $product['name'] ); ?>
-					<?php endif; ?>
-					(<?php echo esc_html( implode( ', ', array_map( array( self::class, 'field_label' ), $product['fields'] ) ) ); ?>)
-				<?php endforeach; ?>
+				<?php
+				$items = array();
+				foreach ( array_slice( $report['missing'], 0, self::NOTICE_ITEMS ) as $product ) {
+					$name    = $product['product_id'] > 0
+						? sprintf( '<a href="%s">%s</a>', esc_url( (string) get_edit_post_link( $product['product_id'] ) ), esc_html( $product['name'] ) )
+						: esc_html( $product['name'] );
+					$items[] = $name . ' (' . esc_html( implode( ', ', array_map( array( self::class, 'field_label' ), $product['fields'] ) ) ) . ')';
+				}
+				echo wp_kses_post( implode( ', ', $items ) . ' ' . self::and_more( count( $report['missing'] ) ) );
+				?>
 			</p></div>
 		<?php endif; ?>
 		<div style="overflow-x:auto">
@@ -554,8 +574,8 @@ class ReportsScreen {
 				<?php list( , $lines ) = IntrastatReport::csv( $report ); ?>
 				<?php foreach ( $lines as $line ) : ?>
 					<tr>
-						<?php foreach ( $line as $cell ) : ?>
-							<td><?php echo esc_html( (string) $cell ); ?></td>
+						<?php foreach ( array_values( $line ) as $column => $cell ) : ?>
+							<td><?php echo esc_html( self::intrastat_cell( $column, (string) $cell ) ); ?></td>
 						<?php endforeach; ?>
 					</tr>
 				<?php endforeach; ?>
@@ -566,6 +586,40 @@ class ReportsScreen {
 		</table>
 		</div>
 		<?php
+	}
+
+	/**
+	 * @param int[] $order_ids
+	 */
+	private static function order_links( array $order_ids ): string {
+		$links = array();
+		foreach ( array_slice( $order_ids, 0, self::NOTICE_ITEMS ) as $order_id ) {
+			$order   = wc_get_order( $order_id );
+			$links[] = $order instanceof \WC_Order
+				? sprintf( '<a href="%s">#%s</a>', esc_url( $order->get_edit_order_url() ), esc_html( $order->get_order_number() ) )
+				: esc_html( (string) $order_id );
+		}
+		return trim( implode( ', ', $links ) . ' ' . esc_html( self::and_more( count( $order_ids ) ) ) );
+	}
+
+	private static function and_more( int $total ): string {
+		$more = $total - self::NOTICE_ITEMS;
+		if ( $more < 1 ) {
+			return '';
+		}
+		/* translators: %s: how many more items there are. */
+		return sprintf( __( 'and %s more', 'vatright' ), number_format_i18n( $more ) );
+	}
+
+	/**
+	 * Net mass and invoice value are formatted for reading; the CSV keeps them raw.
+	 */
+	private static function intrastat_cell( int $column, string $cell ): string {
+		$decimals = array(
+			5 => 3,
+			6 => 2,
+		);
+		return isset( $decimals[ $column ] ) && is_numeric( $cell ) ? number_format_i18n( (float) $cell, $decimals[ $column ] ) : $cell;
 	}
 
 	private static function field_label( string $field ): string {

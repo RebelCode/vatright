@@ -58,6 +58,30 @@ class ReportsScreenTest extends ReportsTestCase {
 		$this->assertStringNotContainsString( 'notice-error', $html );
 	}
 
+	public function test_screen_names_ten_orders_and_counts_the_rest(): void {
+		for ( $i = 0; $i < 12; $i++ ) {
+			$this->without_eur_amount( $this->reverse_charge( 'digital', 50, 'FR12345678901' ) );
+		}
+
+		$html  = $this->render();
+		$start = strpos( $html, 'the list is not shown' );
+		$text  = substr( $html, $start, strpos( $html, '</p>', $start ) - $start );
+
+		$this->assertSame( 10, substr_count( $text, '<a href=' ) );
+		$this->assertStringContainsString( 'and 2 more', $text );
+	}
+
+	public function test_screen_caps_the_ec_sales_list_and_formats_amounts(): void {
+		for ( $i = 0; $i < ReportsScreen::SCREEN_ROWS + 1; $i++ ) {
+			$this->reverse_charge( 'digital', 1500, sprintf( 'DE%09d', $i ) );
+		}
+
+		$html = $this->render();
+
+		$this->assertSame( ReportsScreen::SCREEN_ROWS, substr_count( $html, '<td>1,500.00</td>' ) );
+		$this->assertStringContainsString( 'Showing the first 100 of 101 rows', $html );
+	}
+
 	public function test_screen_warns_instead_of_listing_when_an_order_has_no_eur_amount(): void {
 		$this->reverse_charge( 'digital', 100, 'DE123456789' );
 		$incomplete = $this->reverse_charge( 'digital', 50, 'FR12345678901' );
@@ -66,7 +90,8 @@ class ReportsScreenTest extends ReportsTestCase {
 		$html = $this->render();
 
 		$this->assertStringContainsString( 'notice-error', $html );
-		$this->assertStringContainsString( 'No ECB rate was available for these orders, so the list is not shown: ' . $incomplete->get_id(), $html );
+		$this->assertStringContainsString( 'No ECB rate was available for these orders, so the list is not shown: <a href="', $html );
+		$this->assertStringContainsString( '>#' . $incomplete->get_order_number() . '</a>', $html );
 		$this->assertStringNotContainsString( 'DE123456789', $html );
 		$this->assertStringNotContainsString( 'vatright_export_esl', $html );
 		$this->assertStringContainsString( 'vatright_export_oss', $html );
